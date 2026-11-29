@@ -290,14 +290,32 @@ public partial class MainWindow : Window
         var rel = await _updater.CheckAsync();
         if (rel is null) return;
         UpdateBtn.Content = $"Update to {rel.Tag}";
-        UpdateBtn.Visibility = Visibility.Visible;
         StatusLine.Text = $"Update {rel.Tag} is available. Open Settings and press the update button.";
         _hintUntil = Math.Max(_hintUntil, Environment.TickCount64 + 6000);
     }
 
+    /// <summary>The Settings button: checks GitHub on demand, or installs once an update has been found.</summary>
     private async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating || _updater.Available is not { } rel) return;
+        if (_updating) return;
+        if (_updater.Available is not { } rel)
+        {
+            _updating = true;
+            UpdateBtn.IsEnabled = false;
+            UpdateBtn.Content = "Checking...";
+            var found = await _updater.CheckAsync();
+            UpdateBtn.IsEnabled = true;
+            _updating = false;
+            if (found is not null)
+            {
+                UpdateBtn.Content = $"Update to {found.Tag}";
+                StatusLine.Text = $"Update {found.Tag} is available. Press the update button to install it.";
+                return;
+            }
+            UpdateBtn.Content = "Check for updates";
+            StatusLine.Text = _updater.LastProblem ?? $"You're up to date (v{UpdateService.Current}).";
+            return;
+        }
         _updating = true;
         UpdateBtn.IsEnabled = false;
         var progress = new Progress<double>(p => UpdateBtn.Content = $"Downloading... {p:P0}");

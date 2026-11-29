@@ -39,21 +39,33 @@ public sealed class UpdateService
 
     public Release? Available { get; private set; }
 
+    /// <summary>Why the last check returned null: null means it worked and you are up to date, otherwise a short reason.</summary>
+    public string? LastProblem { get; private set; }
+
     /// <summary>Returns the newest release if it is newer than the running version, otherwise null. Never throws.</summary>
     public async Task<Release?> CheckAsync()
     {
+        LastProblem = "Could not check for updates.";
         try
         {
             using var resp = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
-            if (!resp.IsSuccessStatusCode) { Log.Info("Update check: HTTP " + (int)resp.StatusCode); return null; }
+            if (!resp.IsSuccessStatusCode)
+            {
+                Log.Info("Update check: HTTP " + (int)resp.StatusCode);
+                // 404 = no published release yet, which is the same as being up to date.
+                if ((int)resp.StatusCode == 404) LastProblem = null;
+                else if ((int)resp.StatusCode is 403 or 429) LastProblem = "GitHub is rate limiting update checks. Try again later.";
+                else LastProblem = $"Could not check for updates (HTTP {(int)resp.StatusCode}).";
+                return null;
+            }
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var root = doc.RootElement;
-            if (root.TryGetProperty("draft", out var d) && d.GetBoolean()) return null;
-            if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) return null;
+            if (root.TryGetProperty("draft", out var d) && d.GetBoolean()) { LastProblem = null; return null; }
+            if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) { LastProblem = null; return null; }
 
             string tag = root.GetProperty("tag_name").GetString() ?? "";
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) { Log.Warn("Update check: bad tag " + tag); return null; }
-            if (ver <= Current) { Log.Info($"Update check: up to date ({Current})"); return null; }
+            if (ver <= Current) { Log.Info($"Update check: up to date ({Current})"); LastProblem = null; return null; }
 
             foreach (var a in root.GetProperty("assets").EnumerateArray())
             {
@@ -64,10 +76,12 @@ public sealed class UpdateService
                 if (a.TryGetProperty("digest", out var dg) && dg.GetString() is { } s && s.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
                     sha = s[7..];
                 Available = new Release(ver, tag, url, a.GetProperty("size").GetInt64(), sha, root.GetProperty("html_url").GetString() ?? "");
+                LastProblem = null;
                 Log.Info($"Update available: {tag}");
                 return Available;
             }
             Log.Warn($"Update check: release {tag} has no {AssetName}");
+            LastProblem = $"{tag} is out but has no download yet. Try again later.";
         }
         catch (Exception ex) { Log.Warn("Update check failed", ex); }
         return null;

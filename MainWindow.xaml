@@ -704,7 +704,7 @@
                     </Grid>
                     <Button Content="Send a suggestion" Click="Suggest_Click" Padding="8,5" Margin="0,14,0,0"/>
                     <Button Content="Reset GUI positions" Click="ResetPos_Click" Padding="8,5" Margin="0,6,0,0"/>
-                    <Button x:Name="UpdateBtn" Visibility="Collapsed" Click="Update_Click" Padding="8,5" Margin="0,6,0,0"/>
+                    <Button x:Name="UpdateBtn" Content="Check for updates" Click="Update_Click" Padding="8,5" Margin="0,6,0,0"/>
                     <Button Content="Quit Nighty" Click="Quit_Click" Padding="8,5" Margin="0,6,0,0"/>
                 </StackPanel>
             </StackPanel>
